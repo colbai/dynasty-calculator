@@ -253,9 +253,14 @@
       <div class="trade-grid">
         <div class="card" style="margin-bottom:0">
           <div class="side-label" style="color:#185FA5">Side A receives</div>
-          <div class="team-name" id="team-a-name">—</div>
-          <div class="search-wrap">
-            <input type="text" id="search-a" placeholder="Search players…" oninput="onSearch('a')" onfocus="onSearch('a')"/>
+          <div style="margin-bottom:8px">
+            <label>Team</label>
+            <select id="team-select-a" onchange="onTeamSelect('a')">
+              <option value="">— select a team —</option>
+            </select>
+          </div>
+          <div class="search-wrap" id="search-wrap-a" style="display:none">
+            <input type="text" id="search-a" placeholder="Search roster…" oninput="onSearch('a')" onfocus="onSearch('a')"/>
             <div class="dropdown" id="dropdown-a" style="display:none"></div>
           </div>
           <div class="pick-section"><h4>Add draft pick</h4><div class="pick-grid" id="picks-a"></div></div>
@@ -265,9 +270,14 @@
         </div>
         <div class="card" style="margin-bottom:0">
           <div class="side-label" style="color:#3B6D11">Side B receives</div>
-          <div class="team-name" id="team-b-name">—</div>
-          <div class="search-wrap">
-            <input type="text" id="search-b" placeholder="Search players…" oninput="onSearch('b')" onfocus="onSearch('b')"/>
+          <div style="margin-bottom:8px">
+            <label>Team</label>
+            <select id="team-select-b" onchange="onTeamSelect('b')">
+              <option value="">— select a team —</option>
+            </select>
+          </div>
+          <div class="search-wrap" id="search-wrap-b" style="display:none">
+            <input type="text" id="search-b" placeholder="Search roster…" oninput="onSearch('b')" onfocus="onSearch('b')"/>
             <div class="dropdown" id="dropdown-b" style="display:none"></div>
           </div>
           <div class="pick-section"><h4>Add draft pick</h4><div class="pick-grid" id="picks-b"></div></div>
@@ -485,14 +495,22 @@ function addPick(side,yr,rnd,tier,val){
 function onSearch(side){
   const q=document.getElementById('search-'+side).value.toLowerCase().trim();
   const dd=document.getElementById('dropdown-'+side);
-  if(q.length<2){ dd.style.display='none'; return; }
-  const res=allPlayers.filter(p=>p.name.toLowerCase().includes(q)).slice(0,14);
+  const rid=document.getElementById('team-select-'+side).value;
+  const team=rid?leagueRosters[rid]:null;
+  const pool = team
+    ? team.players.map(pid=>findPlayerById(pid)).filter(Boolean).sort((a,b)=>b.value-a.value)
+    : [];
+  const res = q.length>=1
+    ? pool.filter(p=>p.name.toLowerCase().includes(q))
+    : pool.slice(0,20);
   if(!res.length){ dd.style.display='none'; return; }
   dd.innerHTML='';
   res.forEach(p=>{
+    const alreadyIn=(side==='a'?tradeA:tradeB).some(i=>i.name===p.name);
     const el=document.createElement('div'); el.className='dd-item';
+    if(alreadyIn) el.style.opacity='.4';
     el.innerHTML=`<span class="pos-badge ${p.pos}">${p.pos}</span><span class="dd-name">${p.name}${p.team?' · '+p.team:''}</span><span class="dd-val">${p.value.toLocaleString()}</span>`;
-    el.onmousedown=()=>addPlayer(side,p);
+    if(!alreadyIn) el.onmousedown=()=>addPlayer(side,p);
     dd.appendChild(el);
   });
   dd.style.display='';
@@ -539,31 +557,79 @@ function updateVerdict(){
   const pv=document.getElementById('verdict-val');
   const ps=document.getElementById('verdict-sub');
   const ba=document.getElementById('bar-a');
-  document.getElementById('lbl-a').textContent=`Side A · ${tA.toLocaleString()}`;
-  document.getElementById('lbl-b').textContent=`Side B · ${tB.toLocaleString()}`;
-  if(!tradeA.length&&!tradeB.length){ pv.textContent='—'; pv.style.color=''; ps.textContent='Add players to both sides'; ba.style.width='50%'; return; }
+  const selA=document.getElementById('team-select-a');
+  const selB=document.getElementById('team-select-b');
+  const nameA=selA&&selA.value?selA.options[selA.selectedIndex].text:'Side A';
+  const nameB=selB&&selB.value?selB.options[selB.selectedIndex].text:'Side B';
+  document.getElementById('lbl-a').textContent=`${nameA} · ${tA.toLocaleString()}`;
+  document.getElementById('lbl-b').textContent=`${nameB} · ${tB.toLocaleString()}`;
+  if(!tradeA.length&&!tradeB.length){ pv.textContent='—'; pv.style.color=''; ps.textContent='Select teams and add players to both sides'; ba.style.width='50%'; return; }
   const tot=tA+tB;
   ba.style.width=(tot>0?Math.round((tA/tot)*100):50)+'%';
   if(!tA||!tB){ pv.textContent='—'; pv.style.color='var(--text-secondary)'; ps.textContent='Add players to both sides'; return; }
   const diff=Math.abs(tA-tB);
   const dp=Math.round((diff/Math.max(tA,tB))*100);
-  const win=tA>tB?'A':'B';
+  const win=tA>tB?nameA:nameB;
+  const lose=tA>tB?nameB:nameA;
   if(dp<=5){ pv.textContent='Fair trade'; pv.style.color='var(--success)'; ps.textContent='Values within 5% — both sides get fair value'; }
-  else if(dp<=15){ pv.textContent=`Side ${win} +${dp}%`; pv.style.color='var(--warning)'; ps.textContent=`Slightly favors Side ${win} (${diff.toLocaleString()} pt difference)`; }
-  else{ pv.textContent=`Side ${win} +${dp}%`; pv.style.color='var(--danger)'; ps.textContent=`Lopsided — Side ${win==='A'?'B':'A'} needs to add more value`; }
+  else if(dp<=15){ pv.textContent=`${win} +${dp}%`; pv.style.color='var(--warning)'; ps.textContent=`Slightly favors ${win} (${diff.toLocaleString()} pt difference)`; }
+  else{ pv.textContent=`${win} +${dp}%`; pv.style.color='var(--danger)'; ps.textContent=`Lopsided — ${lose} needs to add more value`; }
 }
 
-function resetTrade(){ tradeA=[]; tradeB=[]; renderSide('a'); renderSide('b'); updateVerdict(); }
+function resetTrade(){
+  tradeA=[]; tradeB=[];
+  ['a','b'].forEach(side=>{
+    renderSide(side);
+    document.getElementById('team-select-'+side).value='';
+    document.getElementById('search-wrap-'+side).style.display='none';
+    document.getElementById('search-'+side).value='';
+    document.getElementById('dropdown-'+side).style.display='none';
+  });
+  document.querySelectorAll('.roster-card').forEach(c=>c.classList.remove('sel-a','sel-b'));
+  updateVerdict();
+}
 
 function buildTeamGrid(){
   const g=document.getElementById('team-grid'); g.innerHTML='';
+  const selA=document.getElementById('team-select-a');
+  const selB=document.getElementById('team-select-b');
+  selA.innerHTML='<option value="">— select a team —</option>';
+  selB.innerHTML='<option value="">— select a team —</option>';
   Object.values(leagueRosters).forEach(team=>{
     const rVal=teamRosterValue(team);
     const c=document.createElement('div'); c.className='roster-card'; c.id='rc-'+team.rosterId;
     c.innerHTML=`<div class="rc-name">${team.name}</div><div class="rc-sub">${team.players.length} players · ${rVal.toLocaleString()} pts</div>`;
     c.onclick=()=>showRosterDetail(team);
     g.appendChild(c);
+    [selA,selB].forEach(sel=>{
+      const o=document.createElement('option'); o.value=team.rosterId; o.textContent=team.name; sel.appendChild(o);
+    });
   });
+}
+
+function onTeamSelect(side){
+  const sel=document.getElementById('team-select-'+side);
+  const rid=sel.value;
+  const searchWrap=document.getElementById('search-wrap-'+side);
+  if(!rid){ searchWrap.style.display='none'; syncRosterHighlight(side,null); return; }
+  searchWrap.style.display='';
+  document.getElementById('search-'+side).value='';
+  document.getElementById('dropdown-'+side).style.display='none';
+  syncRosterHighlight(side, rid);
+}
+
+function syncRosterHighlight(side, rosterId){
+  document.querySelectorAll('.roster-card').forEach(c=>{
+    c.classList.remove('sel-a','sel-b');
+  });
+  const selA=document.getElementById('team-select-a').value;
+  const selB=document.getElementById('team-select-b').value;
+  if(selA){ const ca=document.getElementById('rc-'+selA); if(ca) ca.classList.add('sel-a'); }
+  if(selB){ const cb=document.getElementById('rc-'+selB); if(cb) cb.classList.add('sel-b'); }
+  if(rosterId && leagueRosters[rosterId]){
+    currentRosterTeam=leagueRosters[rosterId];
+    renderRosterDetail(currentRosterTeam);
+  }
 }
 
 function teamRosterValue(team){
