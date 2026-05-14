@@ -312,7 +312,7 @@
       <div id="trade-hist">
         <p style="font-size:12px;color:var(--text-secondary);margin-bottom:10px">Combined value of players in the current trade across the last 12 weekly DynastyProcess snapshots.</p>
         <div class="legend-row" id="trade-hist-legend"></div>
-        <div class="chart-wrap"><canvas id="trade-chart" role="img" aria-label="Line chart showing trade side A and B values over time">Build a trade to see values here.</canvas></div>
+        <div class="chart-wrap"><canvas id="trade-chart" role="img" aria-label="Line chart showing trade side A and B values over time" style="display:none">Build a trade to see values here.</canvas></div>
         <div class="chart-msg" id="trade-chart-msg">Add players to the trade first, then come back here.</div>
       </div>
 
@@ -320,7 +320,7 @@
         <p style="font-size:12px;color:var(--text-secondary);margin-bottom:8px">Select up to 4 teams to compare total roster value over time.</p>
         <div id="roster-team-select" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px"></div>
         <div class="legend-row" id="roster-hist-legend"></div>
-        <div class="chart-wrap"><canvas id="roster-chart" role="img" aria-label="Line chart of selected team roster values over time">Select teams above to see their roster value history.</canvas></div>
+        <div class="chart-wrap"><canvas id="roster-chart" role="img" aria-label="Line chart of selected team roster values over time" style="display:none">Select teams above to see their roster value history.</canvas></div>
         <div class="chart-msg" id="roster-chart-msg">Select teams above to compare roster values.</div>
       </div>
     </div>
@@ -614,8 +614,8 @@ function onTeamSelect(side){
   if(!rid){ searchWrap.style.display='none'; syncRosterHighlight(side,null); return; }
   searchWrap.style.display='';
   document.getElementById('search-'+side).value='';
-  document.getElementById('dropdown-'+side).style.display='none';
   syncRosterHighlight(side, rid);
+  onSearch(side);
 }
 
 function syncRosterHighlight(side, rosterId){
@@ -636,11 +636,14 @@ function teamRosterValue(team){
   return team.players.reduce((s,pid)=>{ const p=findPlayerById(pid); return s+(p?p.value:0); },0);
 }
 
+function normName(n){ return n.replace(/_/g,' ').replace(/['.,-]/g,'').toLowerCase().trim(); }
+
 function findPlayerById(sleeperName){
   if(!sleeperName) return null;
-  const nm=sleeperName.replace(/_/g,' ').toLowerCase();
-  return allPlayers.find(p=>p.name.toLowerCase()===nm) ||
-    allPlayers.find(p=>p.name.toLowerCase().replace(/['.]/g,'').includes(nm.split(' ').slice(-1)[0]));
+  const nm=normName(sleeperName);
+  return allPlayers.find(p=>normName(p.name)===nm) ||
+    allPlayers.find(p=>normName(p.name).startsWith(nm.split(' ')[0]) && normName(p.name).includes(nm.split(' ').slice(-1)[0])) ||
+    allPlayers.find(p=>normName(p.name).includes(nm.split(' ').slice(-1)[0]) && nm.split(' ').slice(-1)[0].length>3);
 }
 
 function showRosterDetail(team){
@@ -701,39 +704,44 @@ function refreshTradeChart(){
   const msg=document.getElementById('trade-chart-msg');
   const legend=document.getElementById('trade-hist-legend');
   const canvas=document.getElementById('trade-chart');
+  if(tradeChart){ tradeChart.destroy(); tradeChart=null; }
   if(!tradeA.length&&!tradeB.length){
-    msg.style.display=''; canvas.style.display='none'; legend.innerHTML='';
-    if(tradeChart){ tradeChart.destroy(); tradeChart=null; } return;
+    msg.style.display=''; canvas.style.display='none'; legend.innerHTML=''; return;
   }
-  msg.style.display='none'; canvas.style.display='';
   const dates=getHistoricalDates();
-  if(!dates.length){ msg.style.display=''; msg.textContent='No historical data available.'; return; }
+  if(!dates.length){ msg.style.display=''; msg.textContent='No historical data available.'; canvas.style.display='none'; return; }
   const aNames=tradeA.filter(i=>i.pos!=='PK').map(i=>i.name);
   const bNames=tradeB.filter(i=>i.pos!=='PK').map(i=>i.name);
   const aVals=dates.map(d=>aNames.reduce((s,n)=>{ const r=historicalData.find(x=>x.date===d&&x.player===n); return s+(r?r.value:0); },0));
   const bVals=dates.map(d=>bNames.reduce((s,n)=>{ const r=historicalData.find(x=>x.date===d&&x.player===n); return s+(r?r.value:0); },0));
+  const selA=document.getElementById('team-select-a');
+  const selB=document.getElementById('team-select-b');
+  const nameA=selA&&selA.value?selA.options[selA.selectedIndex].text:'Side A';
+  const nameB=selB&&selB.value?selB.options[selB.selectedIndex].text:'Side B';
+  legend.innerHTML=`<span style="display:flex;align-items:center;gap:4px"><span class="legend-dot" style="background:#185FA5"></span>${nameA}: ${aNames.slice(0,3).join(', ')}${aNames.length>3?'…':''}</span><span style="display:flex;align-items:center;gap:4px"><span class="legend-dot" style="background:#3B6D11"></span>${nameB}: ${bNames.slice(0,3).join(', ')}${bNames.length>3?'…':''}</span>`;
+  msg.style.display='none'; canvas.style.display='block';
   const labels=dates.map(d=>d.slice(5));
-  legend.innerHTML=`<span style="display:flex;align-items:center;gap:4px"><span class="legend-dot" style="background:#185FA5"></span>Side A: ${aNames.slice(0,3).join(', ')}${aNames.length>3?'…':''}</span><span style="display:flex;align-items:center;gap:4px"><span class="legend-dot" style="background:#3B6D11;"></span>Side B: ${bNames.slice(0,3).join(', ')}${bNames.length>3?'…':''}</span>`;
-  if(tradeChart){ tradeChart.destroy(); tradeChart=null; }
-  tradeChart=new Chart(canvas,{
-    type:'line',
-    data:{labels,datasets:[
-      {label:'Side A',data:aVals,borderColor:'#185FA5',backgroundColor:'transparent',borderWidth:2,pointRadius:3,tension:.3,borderDash:[]},
-      {label:'Side B',data:bVals,borderColor:'#3B6D11',backgroundColor:'transparent',borderWidth:2,pointRadius:3,tension:.3,borderDash:[5,3]}
-    ]},
-    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.parsed.y.toLocaleString()}`}}},scales:{x:{ticks:{font:{size:11},color:'#888'},grid:{color:'rgba(128,128,128,.1)'}},y:{ticks:{font:{size:11},color:'#888',callback:v=>v.toLocaleString()},grid:{color:'rgba(128,128,128,.1)'}}}}
-  });
+  setTimeout(()=>{
+    if(tradeChart){ tradeChart.destroy(); tradeChart=null; }
+    tradeChart=new Chart(canvas,{
+      type:'line',
+      data:{labels,datasets:[
+        {label:nameA,data:aVals,borderColor:'#185FA5',backgroundColor:'transparent',borderWidth:2,pointRadius:3,tension:.3,borderDash:[]},
+        {label:nameB,data:bVals,borderColor:'#3B6D11',backgroundColor:'transparent',borderWidth:2,pointRadius:3,tension:.3,borderDash:[5,3]}
+      ]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.parsed.y.toLocaleString()}`}}},scales:{x:{ticks:{font:{size:11},color:'#888'},grid:{color:'rgba(128,128,128,.1)'}},y:{ticks:{font:{size:11},color:'#888',callback:v=>v.toLocaleString()},grid:{color:'rgba(128,128,128,.1)'}}}}
+    });
+  }, 50);
 }
 
 function refreshRosterChart(){
   const msg=document.getElementById('roster-chart-msg');
   const legend=document.getElementById('roster-hist-legend');
   const canvas=document.getElementById('roster-chart');
+  if(rosterChart){ rosterChart.destroy(); rosterChart=null; }
   if(!selectedRosterTeams.size){
-    msg.style.display=''; canvas.style.display='none'; legend.innerHTML='';
-    if(rosterChart){ rosterChart.destroy(); rosterChart=null; } return;
+    msg.style.display=''; canvas.style.display='none'; legend.innerHTML=''; return;
   }
-  msg.style.display='none'; canvas.style.display='';
   const dates=getHistoricalDates();
   const teams=Object.values(leagueRosters).filter(t=>selectedRosterTeams.has(t.rosterId));
   const datasets=teams.map((team,i)=>{
@@ -747,12 +755,15 @@ function refreshRosterChart(){
   });
   legend.innerHTML=teams.map((t,i)=>`<span style="display:flex;align-items:center;gap:4px"><span class="legend-dot" style="background:${TEAM_COLORS[i%TEAM_COLORS.length]}"></span>${t.name}</span>`).join('');
   const labels=dates.map(d=>d.slice(5));
-  if(rosterChart){ rosterChart.destroy(); rosterChart=null; }
-  rosterChart=new Chart(canvas,{
-    type:'line',
-    data:{labels,datasets},
-    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.parsed.y.toLocaleString()}`}}},scales:{x:{ticks:{font:{size:11},color:'#888'},grid:{color:'rgba(128,128,128,.1)'}},y:{ticks:{font:{size:11},color:'#888',callback:v=>v.toLocaleString()},grid:{color:'rgba(128,128,128,.1)'}}}}
-  });
+  msg.style.display='none'; canvas.style.display='block';
+  setTimeout(()=>{
+    if(rosterChart){ rosterChart.destroy(); rosterChart=null; }
+    rosterChart=new Chart(canvas,{
+      type:'line',
+      data:{labels,datasets},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.parsed.y.toLocaleString()}`}}},scales:{x:{ticks:{font:{size:11},color:'#888'},grid:{color:'rgba(128,128,128,.1)'}},y:{ticks:{font:{size:11},color:'#888',callback:v=>v.toLocaleString()},grid:{color:'rgba(128,128,128,.1)'}}}}
+    });
+  }, 50);
 }
 </script>
 </body>
