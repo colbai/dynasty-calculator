@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Dynasty Trade Calculator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #ffffff;
+    --bg-secondary: #f5f5f3;
+    --bg-tertiary: #eeecea;
+    --text: #1a1a18;
+    --text-secondary: #6b6b67;
+    --text-tertiary: #9b9b96;
+    --border: rgba(0,0,0,0.12);
+    --border-hover: rgba(0,0,0,0.25);
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --blue: #185FA5;
+    --blue-bg: #E6F1FB;
+    --green: #3B6D11;
+    --green-bg: #EAF3DE;
+    --success: #3B6D11;
+    --warning: #854F0B;
+    --danger: #A32D2D;
+    --font: -apple-system, 'Segoe UI', sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1e1e1c;
+      --bg-secondary: #2a2a28;
+      --bg-tertiary: #333330;
+      --text: #f0ede8;
+      --text-secondary: #a0a09a;
+      --text-tertiary: #6a6a65;
+      --border: rgba(255,255,255,0.12);
+      --border-hover: rgba(255,255,255,0.25);
+      --blue-bg: #0c2440;
+      --green-bg: #132508;
+    }
+  }
+
+  body { font-family: var(--font); background: var(--bg-tertiary); color: var(--text); min-height: 100vh; }
+
+  .page { max-width: 900px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+
+  .app-header { margin-bottom: 1.5rem; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .app-header h1 { font-size: 22px; font-weight: 500; }
+  .app-header p { font-size: 13px; color: var(--text-secondary); }
+
+  .card {
+    background: var(--bg);
+    border: 0.5px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1rem 1.25rem;
+    margin-bottom: 10px;
+  }
+
+  label { font-size: 12px; color: var(--text-secondary); display: block; margin-bottom: 3px; }
+
+  input[type=text], select {
+    width: 100%; padding: 8px 10px; font-size: 14px; font-family: var(--font);
+    background: var(--bg); color: var(--text);
+    border: 0.5px solid var(--border); border-radius: var(--radius-md);
+    outline: none; transition: border-color .15s;
+  }
+  input[type=text]:focus, select:focus { border-color: var(--border-hover); box-shadow: 0 0 0 2px rgba(24,95,165,.15); }
+
+  button {
+    padding: 8px 14px; font-size: 13px; font-family: var(--font);
+    background: var(--bg); color: var(--text);
+    border: 0.5px solid var(--border-hover); border-radius: var(--radius-md);
+    cursor: pointer; transition: background .15s, transform .1s;
+  }
+  button:hover { background: var(--bg-secondary); }
+  button:active { transform: scale(.98); }
+  button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+  .setup-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+  .setup-row > div { flex: 1; min-width: 140px; }
+  .status { font-size: 13px; margin-top: 8px; min-height: 18px; }
+  .status.loading { color: var(--text-secondary); }
+  .status.error { color: var(--danger); }
+  .status.ok { color: var(--success); }
+
+  .tab-bar {
+    display: flex; gap: 0; margin-bottom: 12px;
+    border-bottom: 0.5px solid var(--border);
+  }
+  .tab-btn {
+    font-size: 13px; padding: 8px 16px; border: none; background: none;
+    cursor: pointer; color: var(--text-secondary);
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+    border-radius: 0; transition: color .15s;
+  }
+  .tab-btn:hover { color: var(--text); background: none; }
+  .tab-btn.active { color: var(--text); border-bottom-color: var(--text); font-weight: 500; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  .trade-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  @media (max-width: 560px) { .trade-grid { grid-template-columns: 1fr; } }
+
+  .side-label { font-size: 11px; font-weight: 500; letter-spacing: .05em; text-transform: uppercase; margin-bottom: 6px; }
+  .team-name { font-size: 15px; font-weight: 500; margin-bottom: 8px; color: var(--text); }
+
+  .search-wrap { position: relative; margin-bottom: 6px; }
+  .dropdown {
+    position: absolute; top: calc(100% + 2px); left: 0; right: 0;
+    background: var(--bg); border: 0.5px solid var(--border-hover);
+    border-radius: var(--radius-md); z-index: 200;
+    max-height: 210px; overflow-y: auto;
+    box-shadow: 0 4px 16px rgba(0,0,0,.08);
+  }
+  .dd-item { padding: 7px 10px; cursor: pointer; font-size: 13px; display: flex; align-items: center; gap: 7px; }
+  .dd-item:hover { background: var(--bg-secondary); }
+  .dd-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+  .dd-val { font-size: 11px; color: var(--text-secondary); flex-shrink: 0; }
+
+  .pos-badge { font-size: 10px; font-weight: 500; padding: 2px 5px; border-radius: 4px; flex-shrink: 0; }
+  .QB { background: #FAECE7; color: #993C1D; }
+  .RB { background: #EAF3DE; color: #3B6D11; }
+  .WR { background: #E6F1FB; color: #185FA5; }
+  .TE { background: #FAEEDA; color: #854F0B; }
+  .K  { background: #EEEDFE; color: #534AB7; }
+  .DEF{ background: #F1EFE8; color: #5F5E5A; }
+  .PK { background: #FBEAF0; color: #993556; }
+
+  .pick-section { margin: 8px 0; }
+  .pick-section h4 { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); margin-bottom: 5px; }
+  .pick-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 3px; }
+  .pick-btn {
+    font-size: 10px; padding: 5px 2px; text-align: center;
+    background: var(--bg-secondary); border: 0.5px solid var(--border);
+    border-radius: var(--radius-md); cursor: pointer; color: var(--text); line-height: 1.3;
+  }
+  .pick-btn:hover { background: var(--blue-bg); color: var(--blue); border-color: var(--blue); }
+
+  .trade-item {
+    display: flex; align-items: center; gap: 6px; padding: 5px 7px;
+    background: var(--bg-secondary); border-radius: var(--radius-md); margin-bottom: 4px; font-size: 13px;
+  }
+  .trade-item .ti-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+  .trade-item .ti-val { font-size: 11px; color: var(--text-secondary); flex-shrink: 0; }
+  .rm-btn { background: none; border: none; cursor: pointer; color: var(--text-tertiary); font-size: 16px; padding: 0; flex-shrink: 0; line-height: 1; }
+  .rm-btn:hover { color: var(--danger); background: none; transform: none; }
+  .side-total { font-size: 13px; font-weight: 500; margin-top: 6px; }
+  .side-total span { font-weight: 400; font-size: 12px; color: var(--text-secondary); margin-left: 3px; }
+  .divider { height: 0.5px; background: var(--border); margin: 8px 0; }
+
+  .verdict {
+    background: var(--bg-secondary); border-radius: var(--radius-lg);
+    padding: 1rem 1.25rem; margin-bottom: 10px; text-align: center;
+  }
+  .verdict-lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary); margin-bottom: 5px; }
+  .verdict-val { font-size: 26px; font-weight: 500; }
+  .verdict-sub { font-size: 13px; color: var(--text-secondary); margin-top: 3px; }
+  .bar-wrap { display: flex; height: 8px; border-radius: 5px; overflow: hidden; margin: 10px 0 3px; gap: 2px; }
+  .bar-a { background: #185FA5; border-radius: 5px 0 0 5px; transition: width .4s; }
+  .bar-b { background: #3B6D11; border-radius: 0 5px 5px 0; flex: 1; }
+  .bar-labels { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-secondary); }
+
+  .roster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px,1fr)); gap: 8px; margin-bottom: 12px; }
+  .roster-card {
+    background: var(--bg); border: 0.5px solid var(--border);
+    border-radius: var(--radius-lg); padding: .75rem 1rem; cursor: pointer; transition: border-color .15s;
+  }
+  .roster-card:hover { border-color: var(--border-hover); }
+  .roster-card.sel-a { border: 2px solid #185FA5; }
+  .roster-card.sel-b { border: 2px solid #3B6D11; }
+  .rc-name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+  .rc-sub { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+
+  .roster-detail { margin-top: 0; }
+  .roster-detail h3 { font-size: 14px; font-weight: 500; margin-bottom: 10px; color: var(--text); }
+  .rp-row {
+    display: flex; align-items: center; gap: 7px; padding: 6px 0;
+    border-bottom: 0.5px solid var(--border); font-size: 13px;
+  }
+  .rp-row:last-child { border-bottom: none; }
+  .rp-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+  .rp-val { font-size: 11px; color: var(--text-secondary); flex-shrink: 0; }
+  .add-side-btn {
+    font-size: 11px; padding: 2px 8px; border-radius: var(--radius-md);
+    background: none; border: 0.5px solid var(--border-hover);
+    cursor: pointer; color: var(--text-secondary); flex-shrink: 0;
+  }
+  .add-side-btn:hover { background: var(--blue-bg); color: var(--blue); }
+  .add-side-btn:disabled { opacity: .35; cursor: not-allowed; background: none; }
+
+  .chart-wrap { position: relative; width: 100%; height: 280px; }
+  .chart-msg { font-size: 13px; color: var(--text-secondary); text-align: center; padding: 3rem 0; }
+  .legend-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; font-size: 12px; color: var(--text-secondary); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; display: inline-block; }
+  .hist-sub-bar { display: flex; gap: 2px; margin-bottom: 12px; border-bottom: 0.5px solid var(--border); }
+  .hist-sub-btn {
+    font-size: 12px; padding: 6px 12px; border: none; background: none;
+    cursor: pointer; color: var(--text-secondary);
+    border-bottom: 2px solid transparent; margin-bottom: -1px; border-radius: 0;
+  }
+  .hist-sub-btn:hover { color: var(--text); background: none; }
+  .hist-sub-btn.active { color: var(--text); border-bottom-color: var(--text); font-weight: 500; }
+  .team-toggle-btn {
+    font-size: 12px; padding: 4px 10px; border-radius: var(--radius-md);
+    cursor: pointer; transition: background .15s;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="app-header">
+    <h1>Dynasty Trade Calculator</h1>
+    <p>DynastyProcess values &middot; Sleeper integration &middot; 1QB PPR</p>
+  </div>
+
+  <div class="card" id="setup-section">
+    <div class="setup-row">
+      <div><label>Sleeper username</label><input type="text" id="username-input" placeholder="e.g. Colbai"/></div>
+      <div id="league-wrap" style="display:none"><label>League</label><select id="league-select"></select></div>
+      <button id="load-btn" onclick="loadUser()">Load league</button>
+    </div>
+    <div class="status" id="status-msg"></div>
+  </div>
+
+  <div id="main-section" style="display:none">
+    <div class="tab-bar">
+      <button class="tab-btn active" onclick="switchTab('trade',this)">Trade calculator</button>
+      <button class="tab-btn" onclick="switchTab('rosters',this)">Roster view</button>
+      <button class="tab-btn" onclick="switchTab('history',this)">Historical values</button>
+    </div>
+
+    <!-- TRADE TAB -->
+    <div class="tab-panel active" id="tab-trade">
+      <div class="verdict">
+        <div class="verdict-lbl">Trade fairness</div>
+        <div class="verdict-val" id="verdict-val">—</div>
+        <div class="verdict-sub" id="verdict-sub">Add players to both sides</div>
+        <div class="bar-wrap">
+          <div class="bar-a" id="bar-a" style="width:50%"></div>
+          <div class="bar-b" id="bar-b"></div>
+        </div>
+        <div class="bar-labels">
+          <span id="lbl-a">Side A</span>
+          <span id="lbl-b">Side B</span>
+        </div>
+      </div>
+
+      <div class="trade-grid">
+        <div class="card" style="margin-bottom:0">
+          <div class="side-label" style="color:#185FA5">Side A receives</div>
+          <div class="team-name" id="team-a-name">—</div>
+          <div class="search-wrap">
+            <input type="text" id="search-a" placeholder="Search players…" oninput="onSearch('a')" onfocus="onSearch('a')"/>
+            <div class="dropdown" id="dropdown-a" style="display:none"></div>
+          </div>
+          <div class="pick-section"><h4>Add draft pick</h4><div class="pick-grid" id="picks-a"></div></div>
+          <div class="divider"></div>
+          <div id="items-a"></div>
+          <div class="side-total">Total: <strong id="tot-a">0</strong><span>pts</span></div>
+        </div>
+        <div class="card" style="margin-bottom:0">
+          <div class="side-label" style="color:#3B6D11">Side B receives</div>
+          <div class="team-name" id="team-b-name">—</div>
+          <div class="search-wrap">
+            <input type="text" id="search-b" placeholder="Search players…" oninput="onSearch('b')" onfocus="onSearch('b')"/>
+            <div class="dropdown" id="dropdown-b" style="display:none"></div>
+          </div>
+          <div class="pick-section"><h4>Add draft pick</h4><div class="pick-grid" id="picks-b"></div></div>
+          <div class="divider"></div>
+          <div id="items-b"></div>
+          <div class="side-total">Total: <strong id="tot-b">0</strong><span>pts</span></div>
+        </div>
+      </div>
+      <div style="text-align:center;margin-top:6px">
+        <button onclick="resetTrade()">Reset trade</button>
+      </div>
+    </div>
+
+    <!-- ROSTERS TAB -->
+    <div class="tab-panel" id="tab-rosters">
+      <p style="font-size:13px;color:var(--text-secondary);margin-bottom:10px">Click a team to view their roster. Use → A / → B to add players directly to the trade.</p>
+      <div style="display:flex;gap:10px;margin-bottom:10px;font-size:12px;color:var(--text-secondary);align-items:center">
+        <span style="display:flex;align-items:center;gap:4px"><span style="width:12px;height:12px;border-radius:2px;border:2px solid #185FA5;display:inline-block"></span>Side A selected</span>
+        <span style="display:flex;align-items:center;gap:4px"><span style="width:12px;height:12px;border-radius:2px;border:2px solid #3B6D11;display:inline-block"></span>Side B selected</span>
+      </div>
+      <div class="roster-grid" id="team-grid"></div>
+      <div class="card roster-detail" id="roster-detail" style="display:none"></div>
+    </div>
+
+    <!-- HISTORY TAB -->
+    <div class="tab-panel" id="tab-history">
+      <div class="hist-sub-bar">
+        <button class="hist-sub-btn active" onclick="switchHistTab('trade-hist',this)">Trade values over time</button>
+        <button class="hist-sub-btn" onclick="switchHistTab('roster-hist',this)">Roster values over time</button>
+      </div>
+
+      <div id="trade-hist">
+        <p style="font-size:12px;color:var(--text-secondary);margin-bottom:10px">Combined value of players in the current trade across the last 12 weekly DynastyProcess snapshots.</p>
+        <div class="legend-row" id="trade-hist-legend"></div>
+        <div class="chart-wrap"><canvas id="trade-chart" role="img" aria-label="Line chart showing trade side A and B values over time">Build a trade to see values here.</canvas></div>
+        <div class="chart-msg" id="trade-chart-msg">Add players to the trade first, then come back here.</div>
+      </div>
+
+      <div id="roster-hist" style="display:none">
+        <p style="font-size:12px;color:var(--text-secondary);margin-bottom:8px">Select up to 4 teams to compare total roster value over time.</p>
+        <div id="roster-team-select" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px"></div>
+        <div class="legend-row" id="roster-hist-legend"></div>
+        <div class="chart-wrap"><canvas id="roster-chart" role="img" aria-label="Line chart of selected team roster values over time">Select teams above to see their roster value history.</canvas></div>
+        <div class="chart-msg" id="roster-chart-msg">Select teams above to compare roster values.</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const PROXY = 'https://raw.githubusercontent.com/dynastyprocess/data/master/files/';
+const CY = new Date().getFullYear();
+const TIERS = ['Early','Mid','Late'];
+const ROUNDS = [1,2,3];
+const YEARS = [CY, CY+1];
+const TEAM_COLORS = ['#185FA5','#3B6D11','#D85A30','#854F0B','#534AB7','#993556','#0F6E56','#A32D2D'];
+
+let allPlayers=[], pickValues={}, historicalData=[], leagueRosters={}, leagues=[];
+let tradeA=[], tradeB=[];
+let tradeChart=null, rosterChart=null;
+let selectedRosterTeams=new Set();
+let currentRosterTeam=null;
+
+function splitCSVLine(line){
+  const result=[]; let cur=''; let inQ=false;
+  for(let i=0;i<line.length;i++){
+    if(line[i]==='"'){inQ=!inQ}
+    else if(line[i]===','&&!inQ){result.push(cur);cur=''}
+    else{cur+=line[i]}
+  }
+  result.push(cur); return result;
+}
+
+async function fetchCSV(url){
+  const r=await fetch(url);
+  if(!r.ok) throw new Error('Fetch failed: '+url);
+  const text=await r.text();
+  const lines=text.trim().split('\n');
+  const headers=lines[0].split(',').map(h=>h.trim().replace(/"/g,''));
+  return lines.slice(1).map(line=>{
+    const vals=splitCSVLine(line);
+    const obj={};
+    headers.forEach((h,i)=>{ obj[h]=(vals[i]||'').trim().replace(/"/g,''); });
+    return obj;
+  });
+}
+
+async function loadData(){
+  try{
+    const [players, picks, hist] = await Promise.all([
+      fetchCSV(PROXY+'values-players.csv').catch(()=>fetchCSV(PROXY+'values.csv')),
+      fetchCSV(PROXY+'values-picks.csv'),
+      fetchCSV(PROXY+'values.csv')
+    ]);
+    allPlayers = players
+      .filter(p=>p.player && parseFloat(p.value_1qb)>0)
+      .map(p=>({ name:p.player, pos:(p.pos||'?').toUpperCase(), team:p.team||'', value:Math.round(parseFloat(p.value_1qb)||0), age:p.age||'' }))
+      .sort((a,b)=>b.value-a.value);
+    picks.forEach(p=>{ if(p.picks&&p.value_1qb) pickValues[p.picks]=Math.round(parseFloat(p.value_1qb)||0); });
+    historicalData = hist
+      .filter(r=>r.player&&r.date&&parseFloat(r.value_1qb)>0)
+      .map(r=>({ player:r.player, date:r.date, value:Math.round(parseFloat(r.value_1qb)||0) }));
+    return true;
+  }catch(e){ console.error(e); return false; }
+}
+
+async function loadUser(){
+  const un=document.getElementById('username-input').value.trim();
+  if(!un) return;
+  const btn=document.getElementById('load-btn');
+  const st=document.getElementById('status-msg');
+  btn.disabled=true; btn.textContent='Loading…';
+  st.className='status loading'; st.textContent='Fetching player values…';
+  const ok=await loadData();
+  if(!ok){ st.className='status error'; st.textContent='Could not load player values — check your connection.'; btn.disabled=false; btn.textContent='Load league'; return; }
+  st.textContent='Fetching Sleeper leagues…';
+  try{
+    const ur=await fetch(`https://api.sleeper.app/v1/user/${un}`);
+    if(!ur.ok) throw new Error('Username not found');
+    const user=await ur.json();
+    const lr=await fetch(`https://api.sleeper.app/v1/user/${user.user_id}/leagues/nfl/${CY}`);
+    leagues=await lr.json()||[];
+    if(!leagues.length){ st.className='status error'; st.textContent=`No ${CY} leagues found for "${un}".`; btn.disabled=false; btn.textContent='Load league'; return; }
+    const sel=document.getElementById('league-select');
+    sel.innerHTML='';
+    leagues.forEach((l,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=l.name; sel.appendChild(o); });
+    document.getElementById('league-wrap').style.display='';
+    btn.textContent='Load rosters'; btn.disabled=false; btn.onclick=loadRosters;
+    st.className='status ok'; st.textContent=`Found ${leagues.length} league(s) — select one and click Load rosters.`;
+  }catch(e){ st.className='status error'; st.textContent=e.message||'User not found.'; btn.disabled=false; btn.textContent='Load league'; }
+}
+
+async function loadRosters(){
+  const btn=document.getElementById('load-btn');
+  const st=document.getElementById('status-msg');
+  const idx=document.getElementById('league-select').value;
+  const league=leagues[idx];
+  btn.disabled=true; btn.textContent='Loading…';
+  st.className='status loading'; st.textContent='Loading rosters…';
+  try{
+    const [rr,ur]=await Promise.all([
+      fetch(`https://api.sleeper.app/v1/league/${league.league_id}/rosters`),
+      fetch(`https://api.sleeper.app/v1/league/${league.league_id}/users`)
+    ]);
+    const rosters=await rr.json();
+    const users=await ur.json();
+    const umap={};
+    users.forEach(u=>{ umap[u.user_id]=u.display_name||u.username||'Unknown'; });
+    leagueRosters={};
+    rosters.forEach(r=>{
+      const name=umap[r.owner_id]||`Team ${r.roster_id}`;
+      leagueRosters[r.roster_id]={ name, players:r.players||[], rosterId:r.roster_id };
+    });
+    st.className='status ok'; st.textContent=`Loaded ${league.name} — ${rosters.length} teams.`;
+    btn.disabled=false; btn.textContent='Reload'; btn.onclick=loadRosters;
+    buildPickGrids(); buildTeamGrid(); buildRosterTeamSelect();
+    document.getElementById('main-section').style.display='';
+    updateVerdict();
+  }catch(e){ st.className='status error'; st.textContent='Could not load rosters.'; btn.disabled=false; btn.textContent='Load rosters'; }
+}
+
+function switchTab(id, btn){
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-bar .tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('active');
+  btn.classList.add('active');
+  if(id==='history') refreshCharts();
+}
+
+function switchHistTab(id, btn){
+  document.getElementById('trade-hist').style.display = id==='trade-hist' ? '' : 'none';
+  document.getElementById('roster-hist').style.display = id==='roster-hist' ? '' : 'none';
+  btn.parentElement.querySelectorAll('.hist-sub-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  refreshCharts();
+}
+
+function getPickValue(yr,rnd,tier){
+  const sfx=['st','nd','rd'][rnd-1];
+  const key=`${yr} ${rnd}${sfx} ${tier}`;
+  if(pickValues[key]!==undefined) return pickValues[key];
+  const base=[5000,2000,800][rnd-1]||500;
+  const tm=tier==='Early'?1.3:tier==='Mid'?1.0:0.7;
+  const yd=yr===CY?1:0.85;
+  return Math.round(base*tm*yd);
+}
+
+function buildPickGrids(){
+  ['a','b'].forEach(side=>{
+    const g=document.getElementById('picks-'+side); g.innerHTML='';
+    YEARS.forEach(yr=>{
+      ROUNDS.forEach(rnd=>{
+        TIERS.forEach(tier=>{
+          const v=getPickValue(yr,rnd,tier);
+          const sfx=['st','nd','rd'][rnd-1];
+          const b=document.createElement('button');
+          b.className='pick-btn';
+          b.innerHTML=`<div style="font-weight:500">${yr} ${rnd}${sfx}</div><div style="font-size:9px;opacity:.7">${tier}</div><div style="font-size:9px;color:var(--text-secondary)">${v.toLocaleString()}</div>`;
+          b.onclick=()=>addPick(side,yr,rnd,tier,v);
+          g.appendChild(b);
+        });
+      });
+    });
+  });
+}
+
+function addPick(side,yr,rnd,tier,val){
+  const sfx=['st','nd','rd'][rnd-1];
+  const item={ name:`${yr} ${rnd}${sfx} (${tier})`, pos:'PK', value:val, id:'pk_'+Date.now()+'_'+Math.random() };
+  if(side==='a') tradeA.push(item); else tradeB.push(item);
+  renderSide(side); updateVerdict();
+}
+
+function onSearch(side){
+  const q=document.getElementById('search-'+side).value.toLowerCase().trim();
+  const dd=document.getElementById('dropdown-'+side);
+  if(q.length<2){ dd.style.display='none'; return; }
+  const res=allPlayers.filter(p=>p.name.toLowerCase().includes(q)).slice(0,14);
+  if(!res.length){ dd.style.display='none'; return; }
+  dd.innerHTML='';
+  res.forEach(p=>{
+    const el=document.createElement('div'); el.className='dd-item';
+    el.innerHTML=`<span class="pos-badge ${p.pos}">${p.pos}</span><span class="dd-name">${p.name}${p.team?' · '+p.team:''}</span><span class="dd-val">${p.value.toLocaleString()}</span>`;
+    el.onmousedown=()=>addPlayer(side,p);
+    dd.appendChild(el);
+  });
+  dd.style.display='';
+}
+
+document.addEventListener('click', e=>{
+  ['a','b'].forEach(side=>{
+    const w=document.getElementById('search-'+side);
+    const d=document.getElementById('dropdown-'+side);
+    if(w&&d&&!w.contains(e.target)&&!d.contains(e.target)) d.style.display='none';
+  });
+});
+
+function addPlayer(side, player, fromRoster){
+  const item={...player, id:'p_'+Date.now()+'_'+Math.random()};
+  if(side==='a') tradeA.push(item); else tradeB.push(item);
+  document.getElementById('search-'+side).value='';
+  document.getElementById('dropdown-'+side).style.display='none';
+  renderSide(side); updateVerdict();
+  if(fromRoster && currentRosterTeam) renderRosterDetail(currentRosterTeam);
+}
+
+function removeItem(side, id){
+  if(side==='a') tradeA=tradeA.filter(i=>i.id!==id);
+  else tradeB=tradeB.filter(i=>i.id!==id);
+  renderSide(side); updateVerdict();
+  if(currentRosterTeam) renderRosterDetail(currentRosterTeam);
+}
+
+function renderSide(side){
+  const items=side==='a'?tradeA:tradeB;
+  const c=document.getElementById('items-'+side); c.innerHTML='';
+  items.forEach(item=>{
+    const el=document.createElement('div'); el.className='trade-item';
+    el.innerHTML=`<span class="pos-badge ${item.pos}">${item.pos}</span><span class="ti-name">${item.name}</span><span class="ti-val">${item.value.toLocaleString()}</span><button class="rm-btn" onclick="removeItem('${side}','${item.id}')" aria-label="Remove">&times;</button>`;
+    c.appendChild(el);
+  });
+  document.getElementById('tot-'+side).textContent=items.reduce((s,i)=>s+i.value,0).toLocaleString();
+}
+
+function updateVerdict(){
+  const tA=tradeA.reduce((s,i)=>s+i.value,0);
+  const tB=tradeB.reduce((s,i)=>s+i.value,0);
+  const pv=document.getElementById('verdict-val');
+  const ps=document.getElementById('verdict-sub');
+  const ba=document.getElementById('bar-a');
+  document.getElementById('lbl-a').textContent=`Side A · ${tA.toLocaleString()}`;
+  document.getElementById('lbl-b').textContent=`Side B · ${tB.toLocaleString()}`;
+  if(!tradeA.length&&!tradeB.length){ pv.textContent='—'; pv.style.color=''; ps.textContent='Add players to both sides'; ba.style.width='50%'; return; }
+  const tot=tA+tB;
+  ba.style.width=(tot>0?Math.round((tA/tot)*100):50)+'%';
+  if(!tA||!tB){ pv.textContent='—'; pv.style.color='var(--text-secondary)'; ps.textContent='Add players to both sides'; return; }
+  const diff=Math.abs(tA-tB);
+  const dp=Math.round((diff/Math.max(tA,tB))*100);
+  const win=tA>tB?'A':'B';
+  if(dp<=5){ pv.textContent='Fair trade'; pv.style.color='var(--success)'; ps.textContent='Values within 5% — both sides get fair value'; }
+  else if(dp<=15){ pv.textContent=`Side ${win} +${dp}%`; pv.style.color='var(--warning)'; ps.textContent=`Slightly favors Side ${win} (${diff.toLocaleString()} pt difference)`; }
+  else{ pv.textContent=`Side ${win} +${dp}%`; pv.style.color='var(--danger)'; ps.textContent=`Lopsided — Side ${win==='A'?'B':'A'} needs to add more value`; }
+}
+
+function resetTrade(){ tradeA=[]; tradeB=[]; renderSide('a'); renderSide('b'); updateVerdict(); }
+
+function buildTeamGrid(){
+  const g=document.getElementById('team-grid'); g.innerHTML='';
+  Object.values(leagueRosters).forEach(team=>{
+    const rVal=teamRosterValue(team);
+    const c=document.createElement('div'); c.className='roster-card'; c.id='rc-'+team.rosterId;
+    c.innerHTML=`<div class="rc-name">${team.name}</div><div class="rc-sub">${team.players.length} players · ${rVal.toLocaleString()} pts</div>`;
+    c.onclick=()=>showRosterDetail(team);
+    g.appendChild(c);
+  });
+}
+
+function teamRosterValue(team){
+  return team.players.reduce((s,pid)=>{ const p=findPlayerById(pid); return s+(p?p.value:0); },0);
+}
+
+function findPlayerById(sleeperName){
+  if(!sleeperName) return null;
+  const nm=sleeperName.replace(/_/g,' ').toLowerCase();
+  return allPlayers.find(p=>p.name.toLowerCase()===nm) ||
+    allPlayers.find(p=>p.name.toLowerCase().replace(/['.]/g,'').includes(nm.split(' ').slice(-1)[0]));
+}
+
+function showRosterDetail(team){
+  currentRosterTeam=team;
+  renderRosterDetail(team);
+}
+
+function renderRosterDetail(team){
+  const d=document.getElementById('roster-detail');
+  const inA=tradeA.map(i=>i.name);
+  const inB=tradeB.map(i=>i.name);
+  const players=team.players.map(pid=>findPlayerById(pid)).filter(Boolean).sort((a,b)=>b.value-a.value);
+  d.style.display='';
+  d.innerHTML=`<h3>${team.name} — ${players.length} matched players</h3>`;
+  players.forEach(p=>{
+    const aIn=inA.includes(p.name); const bIn=inB.includes(p.name);
+    const row=document.createElement('div'); row.className='rp-row';
+    const pData=JSON.stringify({name:p.name,pos:p.pos,team:p.team,value:p.value,age:p.age}).replace(/"/g,'&quot;');
+    row.innerHTML=`<span class="pos-badge ${p.pos}">${p.pos}</span><span class="rp-name">${p.name}${p.team?' · '+p.team:''}</span><span class="rp-val">${p.value.toLocaleString()}</span><button class="add-side-btn" onclick='addFromRoster("a","${p.name}")' ${aIn?'disabled':''}>→ A</button><button class="add-side-btn" onclick='addFromRoster("b","${p.name}")' ${bIn?'disabled':''}>→ B</button>`;
+    d.appendChild(row);
+  });
+}
+
+function addFromRoster(side, playerName){
+  const p=allPlayers.find(x=>x.name===playerName);
+  if(p) addPlayer(side, p, true);
+}
+
+function buildRosterTeamSelect(){
+  const c=document.getElementById('roster-team-select'); c.innerHTML='';
+  Object.values(leagueRosters).forEach((team,i)=>{
+    const col=TEAM_COLORS[i%TEAM_COLORS.length];
+    const btn=document.createElement('button');
+    btn.className='team-toggle-btn';
+    btn.style.cssText=`border:0.5px solid ${col};color:${col};background:none`;
+    btn.textContent=team.name; btn.dataset.rid=team.rosterId;
+    btn.onclick=()=>{
+      if(selectedRosterTeams.has(team.rosterId)){ selectedRosterTeams.delete(team.rosterId); btn.style.background='none'; }
+      else if(selectedRosterTeams.size<4){ selectedRosterTeams.add(team.rosterId); btn.style.background=col+'22'; }
+      refreshRosterChart();
+    };
+    c.appendChild(btn);
+  });
+}
+
+function getHistoricalDates(){
+  return [...new Set(historicalData.map(r=>r.date))].sort().slice(-12);
+}
+
+function refreshCharts(){
+  const tradeVis=document.getElementById('trade-hist').style.display!=='none';
+  const rosterVis=document.getElementById('roster-hist').style.display!=='none';
+  if(tradeVis) refreshTradeChart();
+  if(rosterVis) refreshRosterChart();
+}
+
+function refreshTradeChart(){
+  const msg=document.getElementById('trade-chart-msg');
+  const legend=document.getElementById('trade-hist-legend');
+  const canvas=document.getElementById('trade-chart');
+  if(!tradeA.length&&!tradeB.length){
+    msg.style.display=''; canvas.style.display='none'; legend.innerHTML='';
+    if(tradeChart){ tradeChart.destroy(); tradeChart=null; } return;
+  }
+  msg.style.display='none'; canvas.style.display='';
+  const dates=getHistoricalDates();
+  if(!dates.length){ msg.style.display=''; msg.textContent='No historical data available.'; return; }
+  const aNames=tradeA.filter(i=>i.pos!=='PK').map(i=>i.name);
+  const bNames=tradeB.filter(i=>i.pos!=='PK').map(i=>i.name);
+  const aVals=dates.map(d=>aNames.reduce((s,n)=>{ const r=historicalData.find(x=>x.date===d&&x.player===n); return s+(r?r.value:0); },0));
+  const bVals=dates.map(d=>bNames.reduce((s,n)=>{ const r=historicalData.find(x=>x.date===d&&x.player===n); return s+(r?r.value:0); },0));
+  const labels=dates.map(d=>d.slice(5));
+  legend.innerHTML=`<span style="display:flex;align-items:center;gap:4px"><span class="legend-dot" style="background:#185FA5"></span>Side A: ${aNames.slice(0,3).join(', ')}${aNames.length>3?'…':''}</span><span style="display:flex;align-items:center;gap:4px"><span class="legend-dot" style="background:#3B6D11;"></span>Side B: ${bNames.slice(0,3).join(', ')}${bNames.length>3?'…':''}</span>`;
+  if(tradeChart){ tradeChart.destroy(); tradeChart=null; }
+  tradeChart=new Chart(canvas,{
+    type:'line',
+    data:{labels,datasets:[
+      {label:'Side A',data:aVals,borderColor:'#185FA5',backgroundColor:'transparent',borderWidth:2,pointRadius:3,tension:.3,borderDash:[]},
+      {label:'Side B',data:bVals,borderColor:'#3B6D11',backgroundColor:'transparent',borderWidth:2,pointRadius:3,tension:.3,borderDash:[5,3]}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.parsed.y.toLocaleString()}`}}},scales:{x:{ticks:{font:{size:11},color:'#888'},grid:{color:'rgba(128,128,128,.1)'}},y:{ticks:{font:{size:11},color:'#888',callback:v=>v.toLocaleString()},grid:{color:'rgba(128,128,128,.1)'}}}}
+  });
+}
+
+function refreshRosterChart(){
+  const msg=document.getElementById('roster-chart-msg');
+  const legend=document.getElementById('roster-hist-legend');
+  const canvas=document.getElementById('roster-chart');
+  if(!selectedRosterTeams.size){
+    msg.style.display=''; canvas.style.display='none'; legend.innerHTML='';
+    if(rosterChart){ rosterChart.destroy(); rosterChart=null; } return;
+  }
+  msg.style.display='none'; canvas.style.display='';
+  const dates=getHistoricalDates();
+  const teams=Object.values(leagueRosters).filter(t=>selectedRosterTeams.has(t.rosterId));
+  const datasets=teams.map((team,i)=>{
+    const col=TEAM_COLORS[i%TEAM_COLORS.length];
+    const data=dates.map(d=>team.players.reduce((s,pid)=>{
+      const p=findPlayerById(pid); if(!p) return s;
+      const r=historicalData.find(x=>x.date===d&&x.player===p.name);
+      return s+(r?r.value:0);
+    },0));
+    return{label:team.name,data,borderColor:col,backgroundColor:'transparent',borderWidth:2,pointRadius:3,tension:.3,borderDash:i%2===1?[5,3]:[]};
+  });
+  legend.innerHTML=teams.map((t,i)=>`<span style="display:flex;align-items:center;gap:4px"><span class="legend-dot" style="background:${TEAM_COLORS[i%TEAM_COLORS.length]}"></span>${t.name}</span>`).join('');
+  const labels=dates.map(d=>d.slice(5));
+  if(rosterChart){ rosterChart.destroy(); rosterChart=null; }
+  rosterChart=new Chart(canvas,{
+    type:'line',
+    data:{labels,datasets},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.parsed.y.toLocaleString()}`}}},scales:{x:{ticks:{font:{size:11},color:'#888'},grid:{color:'rgba(128,128,128,.1)'}},y:{ticks:{font:{size:11},color:'#888',callback:v=>v.toLocaleString()},grid:{color:'rgba(128,128,128,.1)'}}}}
+  });
+}
+</script>
+</body>
+</html>
